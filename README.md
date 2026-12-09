@@ -55,7 +55,7 @@ The package adds a receiver (to reopen the app after an update) but no permissio
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 <!-- Android 12+: after the first update, install the next ones without asking. -->
 <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-<!-- Optional: an "<app> updated" notification if Android won't let the app reopen itself. -->
+<!-- Only with updatedNotification (see "The updated notification"). -->
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 ```
 
@@ -126,7 +126,7 @@ import 'package:self_updater/self_updater.dart';
 final updater = SelfUpdater(
   repo: 'someone/myapp',            // GitHub owner/name
   apkAsset: 'myapp-{version}.apk',  // the APK's name on each release
-  appName: 'MyApp',                 // for the "updated" notification and label
+  appName: 'MyApp',                 // for label and the notification's {app}
   tagPrefix: 'v',                   // tags are v1.2.0
   apkInstalls: true,                // false: patches only
   patches: true,                    // false: APKs only
@@ -193,7 +193,8 @@ ListenableBuilder(
 
 1. If the app may not install apps yet, it opens Android's **Install unknown apps** setting for
    the app and moves to `needsPermission`. Call `install()` again when the person comes back.
-2. It asks for the notification permission (if declared), for the fallback notification.
+2. With `updatedNotification`, it asks for the notification permission (if declared and not
+   granted yet) and waits for the answer, unless you turned `requestPermission` off.
 3. `downloading`: the APK goes to the app's cache; older downloads there are removed.
 4. `installing`: the APK is checked (same package, higher version code, same signing key) and
    handed to Android.
@@ -204,10 +205,58 @@ Android asks to confirm the first update (the app isn't its own installer yet), 
 without `UPDATE_PACKAGES_WITHOUT_USER_ACTION`. Separately, Google Play Protect may offer to scan
 an APK from a developer it doesn't know; that is Play Protect's own screen, outside the app.
 
-Then Android stops the app to replace it. A `MY_PACKAGE_REPLACED` receiver opens it again, and,
-in case Android blocks that from the background, posts an "<app> updated to <version>"
-notification (with `POST_NOTIFICATIONS`), which goes away when the app opens. Updates from
-anywhere else (a store, adb, a manual install) don't reopen the app.
+Then Android stops the app to replace it. A `MY_PACKAGE_REPLACED` receiver opens it again.
+Updates from anywhere else (a store, adb, a manual install) don't reopen the app.
+
+### The updated notification
+
+Android may block the app from reopening itself from the background. For that case the app can
+opt in to a notification, posted right after the update and removed when the app opens. It's
+off by default: without `updatedNotification` there's no notification and no permission request.
+
+```dart
+final updater = SelfUpdater(
+  // …
+  updatedNotification: const UpdatedNotification(
+    title: '{app} updated to {version}', // the defaults
+    text: 'Tap to open',
+    banner: true,         // pop up over the screen (heads-up)
+    sound: true,
+    vibrate: true,
+    badge: true,          // dot on the launcher icon
+    lockScreen: LockScreen.show, // or hideText, hide
+    icon: 'ic_stat_updated',     // a drawable in your app; default: Android's "download done"
+    color: Color(0xFF00897B),
+    channelId: 'self_updater',
+    channelName: 'App updates',
+    requestPermission: true,     // ask before installing (Android 13+)
+  ),
+);
+```
+
+It also needs `POST_NOTIFICATIONS` in the manifest (Android 13+). Pass `requestPermission:
+false` to ask at a moment of your own choosing, with `requestNotificationPermission()` (which
+returns whether notifications are allowed) or any permissions package.
+
+Things Android decides:
+
+- **Channel settings stick.** Android takes `banner`, `sound`, `vibrate` and `badge` from the
+  channel when it's first made; from then on only the person changes them, in the system
+  settings. To change them for existing installs, use a new `channelId`. (`lockScreen`, the
+  text, icon and colour are set on each notification, so they can change any time.)
+  `banner` makes it a high-importance channel; with `banner` off, `sound` or `vibrate` make it
+  default importance; with all three off, low (silent, no pop-up).
+- **The settings travel with the install.** The notification is posted by a receiver that runs
+  without Flutter, so `SelfUpdater` saves these settings when it starts an install. The
+  notification after an update uses the settings of the version that installed it.
+- **Keep the icon.** Name a drawable that is white on transparent. If resource shrinking is on,
+  keep it, e.g. in `android/app/src/main/res/raw/keep.xml`:
+
+  ```xml
+  <resources xmlns:tools="http://schemas.android.com/tools"
+      tools:keep="@drawable/ic_stat_updated" />
+  ```
+
 
 ### Store installs
 

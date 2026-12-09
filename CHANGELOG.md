@@ -1,3 +1,16 @@
+## 0.2.0
+
+- **Breaking:** the "updated" notification is now opt-in. Pass `updatedNotification` to get it;
+  without it there's no notification and no notification permission request. (0.1.0 always
+  posted it when the permission was granted.)
+- `UpdatedNotification` settings: title and text (with `{app}` and `{version}`), banner, sound,
+  vibration, badge, lock screen, icon, colour, and the channel's id, name and description.
+- `requestNotificationPermission()`, to ask at a time of the app's choosing. It waits for the
+  person's answer and returns whether notifications are allowed.
+- Fix: `install()` now waits for the answer to the notification permission dialog before it
+  downloads. Before, the install started right away and the dialog was lost when Android
+  replaced the app.
+
 ## 0.1.0
 
 First version, taken out of the AMN app's own updater.

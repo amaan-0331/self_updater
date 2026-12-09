@@ -6,3 +6,4 @@ export 'package:shorebird_code_push/shorebird_code_push.dart' show UpdateTrack;
 
 export 'src/release.dart' show ApkAsset, Change, Release;
 export 'src/self_updater.dart';
+export 'src/updated_notification.dart';

@@ -2,6 +2,7 @@ package dev.amaan.self_updater
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -20,6 +21,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.PluginRegistry
 import java.io.File
 
 /**
@@ -38,6 +40,16 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     private lateinit var context: Context
     private lateinit var channel: MethodChannel
     private var activity: Activity? = null
+    private var activityBinding: ActivityPluginBinding? = null
+    /** The `askNotifications` call waiting for the person's answer. */
+    private var permissionResult: MethodChannel.Result? = null
+
+    private val permissionListener = PluginRegistry.RequestPermissionsResultListener { code, _, grants ->
+        if (code != NOTIFICATION_REQUEST) return@RequestPermissionsResultListener false
+        permissionResult?.success(grants.isNotEmpty() && grants[0] == PackageManager.PERMISSION_GRANTED)
+        permissionResult = null
+        true
+    }
     private var listening = false
     private val main = Handler(Looper.getMainLooper())
 
@@ -80,20 +92,26 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
-        activity = binding.activity
+        attach(binding)
         // The app is open, so the "updated" notification has done its job.
         UpdatedReceiver.clearNotice(context)
     }
 
-    override fun onDetachedFromActivityForConfigChanges() {
-        activity = null
-    }
+    override fun onDetachedFromActivityForConfigChanges() = detach()
 
-    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = attach(binding)
+
+    override fun onDetachedFromActivity() = detach()
+
+    private fun attach(binding: ActivityPluginBinding) {
         activity = binding.activity
+        activityBinding = binding
+        binding.addRequestPermissionsResultListener(permissionListener)
     }
 
-    override fun onDetachedFromActivity() {
+    private fun detach() {
+        activityBinding?.removeRequestPermissionsResultListener(permissionListener)
+        activityBinding = null
         activity = null
     }
 
@@ -109,22 +127,29 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
                 result.success(null)
             }
             "askNotifications" -> {
-                // Only for the "updated" notification, in case Android won't let the app reopen.
+                // For the "updated" notification. Answers whether notifications are allowed, once
+                // the person has answered Android's dialog.
                 val a = activity
-                if (a != null && Build.VERSION.SDK_INT >= 33 && declares(Manifest.permission.POST_NOTIFICATIONS) &&
-                    a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4103)
+                when {
+                    Build.VERSION.SDK_INT < 33 || !declares(Manifest.permission.POST_NOTIFICATIONS) ->
+                        result.success(notificationsEnabled())
+                    a == null || a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ->
+                        result.success(notificationsEnabled())
+                    else -> {
+                        permissionResult?.success(false)
+                        permissionResult = result
+                        a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+                    }
                 }
-                result.success(null)
             }
             "install" -> {
                 val path = call.argument<String>("path")!!
                 val appName = call.argument<String>("appName")
                 val patch = call.argument<Int>("patch")
+                val notification = call.argument<Map<String, Any?>>("notification")
                 listen()
                 Thread {
-                    val error = runCatching { install(File(path), appName, patch) }.exceptionOrNull()
+                    val error = runCatching { install(File(path), appName, patch, notification) }.exceptionOrNull()
                     main.post {
                         if (error == null) result.success(null)
                         else result.error("install", error.message ?: error.toString(), null)
@@ -172,6 +197,9 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
         }
     }.getOrNull()
 
+    private fun notificationsEnabled(): Boolean =
+        context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+
     private fun declares(permission: String): Boolean =
         packageInfo(PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(permission) == true
 
@@ -188,7 +216,7 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
         listening = true
     }
 
-    private fun install(apk: File, appName: String?, patch: Int?) {
+    private fun install(apk: File, appName: String?, patch: Int?, notification: Map<String, Any?>?) {
         check(Build.VERSION.SDK_INT >= 26) { "Android 8.0 or newer is needed to update this way" }
         check(apk.isFile) { "Download is missing" }
         val mine = verify(apk)
@@ -208,7 +236,7 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
             val status = PendingIntent.getBroadcast(context, id, Intent(statusAction).setPackage(pkg), flags)
             // The app is stopped to be replaced; UpdatedReceiver opens it again afterwards.
             Store.setMarker(context, "apk", mine.versionName, versionCode(mine), patch)
-            Store.expectRelaunch(context, appName)
+            Store.expectRelaunch(context, appName, notification)
             session.commit(status.intentSender)
         }
     }
@@ -262,6 +290,8 @@ class SelfUpdaterPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     }
 
     internal companion object {
+        private const val NOTIFICATION_REQUEST = 4103
+
         fun versionCode(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) {
             info.longVersionCode
         } else {

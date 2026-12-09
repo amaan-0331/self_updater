@@ -1,6 +1,7 @@
 package dev.amaan.self_updater
 
 import android.content.Context
+import org.json.JSONObject
 
 /**
  * What the updater remembers across the restart an update needs, in its own shared preferences.
@@ -19,6 +20,7 @@ internal object Store {
     private const val MARKER_PATCH = "marker_patch"
     private const val RELAUNCH_SINCE = "relaunch_since"
     private const val APP_NAME = "app_name"
+    private const val NOTIFICATION = "notification"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -47,10 +49,12 @@ internal object Store {
         return marker
     }
 
-    fun expectRelaunch(context: Context, appName: String?) {
+    /** [notification]: the Dart side's `UpdatedNotification.toMap()`, or null for none. */
+    fun expectRelaunch(context: Context, appName: String?, notification: Map<String, Any?>?) {
         prefs(context).edit()
             .putLong(RELAUNCH_SINCE, System.currentTimeMillis())
             .putString(APP_NAME, appName)
+            .putString(NOTIFICATION, notification?.let { JSONObject(it).toString() })
             .commit()
     }
 
@@ -64,4 +68,7 @@ internal object Store {
     }
 
     fun appName(context: Context): String? = prefs(context).getString(APP_NAME, null)
+
+    fun notification(context: Context): JSONObject? =
+        prefs(context).getString(NOTIFICATION, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 }

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shorebird_code_push/shorebird_code_push.dart';
 
 import 'release.dart';
+import 'updated_notification.dart';
 
 /// What a [SelfUpdater] is doing.
 enum UpdatePhase {
@@ -127,6 +128,7 @@ class SelfUpdater extends ChangeNotifier {
     this.patchTrack,
     this.storeInstallers = defaultStoreInstallers,
     this.releasesToRead = 30,
+    this.updatedNotification,
     http.Client? httpClient,
     ShorebirdUpdater? shorebird,
   }) : assert(RegExp(r'^[\w.-]+/[\w.-]+$').hasMatch(repo), 'repo must be "owner/name"'),
@@ -143,8 +145,7 @@ class SelfUpdater extends ChangeNotifier {
   /// `myapp-{version}.apk`.
   final String apkAsset;
 
-  /// The app's name, for the "updated" notification Android shows if it won't let the app
-  /// reopen itself after an APK install, and for [label].
+  /// The app's name, for [label] and the `{app}` in [updatedNotification].
   final String appName;
 
   /// What starts this app's release tags. A tag is the prefix followed by the version: `v1.2.0`
@@ -154,6 +155,11 @@ class SelfUpdater extends ChangeNotifier {
   /// Whether to look for and install APKs. Even when true, they're off for store installs and
   /// some others: see [apkInstallsState].
   final bool apkInstalls;
+
+  /// The notification to show after an APK update, in case Android won't let the app reopen
+  /// itself. Null (the default) for none: then the notification permission isn't asked for
+  /// either.
+  final UpdatedNotification? updatedNotification;
 
   /// Whether to look for and apply Shorebird patches. Off by itself when the app isn't built
   /// with Shorebird (and in debug builds). Apps that don't use Shorebird at all pass false.
@@ -340,15 +346,21 @@ class SelfUpdater extends ChangeNotifier {
         _set(UpdatePhase.needsPermission);
         return;
       }
-      // For the "updated" notification, should Android not let the app reopen itself.
-      await _channel.invokeMethod<void>('askNotifications');
+      // For the "updated" notification, should Android not let the app reopen itself. Waits for
+      // the answer: once the install starts, the app is replaced and the dialog would be lost.
+      if (updatedNotification?.requestPermission ?? false) await requestNotificationPermission();
       progress = 0;
       _set(UpdatePhase.downloading);
       final file = File('${info['downloadDir']}/${apk.name}');
       await _download(apk, file);
       progress = null;
       _set(UpdatePhase.installing);
-      await _channel.invokeMethod<void>('install', {'path': file.path, 'appName': appName, 'patch': patch});
+      await _channel.invokeMethod<void>('install', {
+        'path': file.path,
+        'appName': appName,
+        'patch': patch,
+        'notification': updatedNotification?.toMap(),
+      });
       // Android now replaces the app and stops this process; installStatus reports anything else.
     } catch (e) {
       progress = null;
@@ -371,6 +383,12 @@ class SelfUpdater extends ChangeNotifier {
       _set(UpdatePhase.failed);
     }
   }
+
+  /// Asks for the notification permission (Android 13+), for [updatedNotification], if the
+  /// manifest declares `POST_NOTIFICATIONS` and it isn't granted yet, and waits for the answer.
+  /// Returns whether the app may post notifications. [install] does this itself unless
+  /// [UpdatedNotification.requestPermission] is off.
+  Future<bool> requestNotificationPermission() async => await _channel.invokeMethod<bool>('askNotifications') ?? false;
 
   /// Opens Android's "Install unknown apps" setting for this app.
   Future<void> openInstallSettings() => _channel.invokeMethod<void>('openInstallSettings');

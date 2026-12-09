@@ -73,6 +73,7 @@ void main() {
     bool patches = true,
     String tagPrefix = 'v',
     String apkAsset = 'myapp-{version}.apk',
+    UpdatedNotification? notification,
   }) => SelfUpdater(
     repo: 'someone/myapp',
     apkAsset: apkAsset,
@@ -80,6 +81,7 @@ void main() {
     tagPrefix: tagPrefix,
     apkInstalls: apkInstalls,
     patches: patches,
+    updatedNotification: notification,
     httpClient: client,
     shorebird: shorebird ?? FakeShorebird(isAvailable: false),
   );
@@ -117,6 +119,8 @@ void main() {
       switch (call.method) {
         case 'info':
           return info;
+        case 'askNotifications':
+          return true;
         case 'takeMarker':
           final m = marker;
           marker = null;
@@ -323,10 +327,54 @@ void main() {
       expect(u.phase, UpdatePhase.installing);
       final install = calls.lastWhere((c) => c.method == 'install');
       final path = p(downloads, 'myapp-1.1.0.apk');
-      expect(install.arguments, {'path': path, 'appName': 'MyApp', 'patch': 2});
+      expect(install.arguments, {'path': path, 'appName': 'MyApp', 'patch': 2, 'notification': null});
+      // No notification by default, so no permission request either.
+      expect(calls.map((c) => c.method), isNot(contains('askNotifications')));
       expect(File(path).readAsBytesSync(), [1, 2, 3, 4]);
       expect(File(p(downloads, 'myapp-1.0.0.apk')).existsSync(), isFalse);
       expect(requests.last.url.toString(), 'https://dl.example/myapp-1.1.0.apk');
+    });
+
+    test('an opted-in notification asks for the permission and goes with the install', () async {
+      const notification = UpdatedNotification(
+        title: '{app} is now {version}',
+        banner: false,
+        sound: false,
+        badge: false,
+        lockScreen: LockScreen.hideText,
+        icon: 'ic_stat_updated',
+        color: Color(0xFF00897B),
+        channelId: 'updates_v2',
+      );
+      final u = make(notification: notification);
+      await u.check();
+      await u.install();
+      final methods = calls.map((c) => c.method).toList();
+      expect(methods.indexOf('askNotifications'), lessThan(methods.indexOf('install')));
+      expect((calls.last.arguments as Map)['notification'], {
+        'title': '{app} is now {version}',
+        'text': 'Tap to open',
+        'banner': false,
+        'sound': false,
+        'vibrate': true,
+        'badge': false,
+        'lockScreen': 'hideText',
+        'icon': 'ic_stat_updated',
+        'color': 0xFF00897B,
+        'channelId': 'updates_v2',
+        'channelName': 'App updates',
+        'channelDescription': null,
+      });
+    });
+
+    test('the app can ask for the notification permission itself', () async {
+      final u = make(notification: const UpdatedNotification(requestPermission: false));
+      await u.check();
+      await u.install();
+      expect(calls.map((c) => c.method), isNot(contains('askNotifications')));
+      expect((calls.last.arguments as Map)['notification'], isNotNull);
+      expect(await u.requestNotificationPermission(), isTrue);
+      expect(calls.last.method, 'askNotifications');
     });
 
     test('a short download fails', () async {

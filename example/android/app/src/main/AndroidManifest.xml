@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Lets later updates install without Android asking (Android 12+). -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- "Example updated · Tap to open", if Android won't let the app reopen itself. -->
+    <!-- For updatedNotification: "Example updated to <version>" if Android won't let the app reopen. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="self_updater example"

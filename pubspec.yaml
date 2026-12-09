@@ -2,7 +2,7 @@ name: self_updater
 description: >-
   Headless self-updates for sideloaded Android Flutter apps: installs new APKs from
   GitHub Releases and applies Shorebird patches. Not for Play Store or F-Droid builds.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/amaan-0331/self_updater
 topics:
   - updater

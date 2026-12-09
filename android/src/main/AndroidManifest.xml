@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The app declares the permissions it wants (see README): REQUEST_INSTALL_PACKAGES and
          UPDATE_PACKAGES_WITHOUT_USER_ACTION for APK installs, POST_NOTIFICATIONS for the
-         "updated" notification. Store builds leave them out. -->
+         opt-in "updated" notification. Store builds leave them out. -->
     <application>
         <!-- Opens the app again after it updated itself. -->
         <receiver

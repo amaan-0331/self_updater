@@ -7,6 +7,8 @@ final updater = SelfUpdater(
   repo: const String.fromEnvironment('REPO', defaultValue: 'owner/name'),
   apkAsset: const String.fromEnvironment('APK', defaultValue: 'app-{version}.apk'),
   appName: 'Example',
+  // Opt in to the notification, in case Android won't let the app reopen after updating.
+  updatedNotification: const UpdatedNotification(sound: false, vibrate: false, banner: false),
 );
 
 void main() {
