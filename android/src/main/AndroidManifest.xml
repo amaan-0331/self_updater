@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app declares the permissions it wants (see README): REQUEST_INSTALL_PACKAGES and
+         UPDATE_PACKAGES_WITHOUT_USER_ACTION for APK installs, POST_NOTIFICATIONS for the
+         "updated" notification. Store builds leave them out. -->
+    <application>
+        <!-- Opens the app again after it updated itself. -->
+        <receiver
+            android:name="dev.amaan.self_updater.UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
