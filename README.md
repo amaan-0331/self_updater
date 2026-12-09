@@ -75,7 +75,11 @@ To apply patches only when your app asks, turn Shorebird's own background update
 auto_update: false
 ```
 
-Without Shorebird (or in debug builds) patches are simply never found.
+Shorebird is optional. An app that doesn't use it passes `patches: false`; APK installs work
+the same without it, and Shorebird is never called. (Leaving `patches` on in an app built
+without Shorebird also works, but Shorebird prints an "updater is unavailable" banner to the
+console at startup.) The `shorebird_code_push` package is still a dependency either way: it's
+Dart only and adds no native code.
 
 ### 4. Releases
 

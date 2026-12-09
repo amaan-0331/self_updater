@@ -132,7 +132,7 @@ class SelfUpdater extends ChangeNotifier {
   }) : assert(RegExp(r'^[\w.-]+/[\w.-]+$').hasMatch(repo), 'repo must be "owner/name"'),
        assert(apkAsset.contains('{version}'), 'apkAsset must contain {version}'),
        _http = httpClient,
-       _shorebird = shorebird ?? ShorebirdUpdater() {
+       _injectedShorebird = shorebird {
     _channel.setMethodCallHandler(_onNative);
   }
 
@@ -156,7 +156,7 @@ class SelfUpdater extends ChangeNotifier {
   final bool apkInstalls;
 
   /// Whether to look for and apply Shorebird patches. Off by itself when the app isn't built
-  /// with Shorebird (and in debug builds).
+  /// with Shorebird (and in debug builds). Apps that don't use Shorebird at all pass false.
   final bool patches;
 
   /// The Shorebird track to read patches from; stable by default.
@@ -188,7 +188,11 @@ class SelfUpdater extends ChangeNotifier {
   static const _channel = MethodChannel('self_updater');
 
   final http.Client? _http;
-  final ShorebirdUpdater _shorebird;
+  final ShorebirdUpdater? _injectedShorebird;
+
+  /// Made only when [patches] is on: in an app built without Shorebird, making it prints
+  /// Shorebird's "unavailable" banner.
+  late final ShorebirdUpdater _shorebird = _injectedShorebird ?? ShorebirdUpdater();
   Future<void>? _loading;
   bool _checking = false;
   bool _patchDownloaded = false;

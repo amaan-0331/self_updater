@@ -32,6 +32,12 @@ class FakeShorebird implements ShorebirdUpdater {
   Future<void> update({UpdateTrack? track}) async => updates++;
 }
 
+/// Fails the test if anything asks Shorebird anything.
+class UntouchableShorebird implements ShorebirdUpdater {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => fail('Shorebird was used: ${invocation.memberName}');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('self_updater');
@@ -62,8 +68,9 @@ void main() {
   });
 
   SelfUpdater make({
-    FakeShorebird? shorebird,
+    ShorebirdUpdater? shorebird,
     bool apkInstalls = true,
+    bool patches = true,
     String tagPrefix = 'v',
     String apkAsset = 'myapp-{version}.apk',
   }) => SelfUpdater(
@@ -72,6 +79,7 @@ void main() {
     appName: 'MyApp',
     tagPrefix: tagPrefix,
     apkInstalls: apkInstalls,
+    patches: patches,
     httpClient: client,
     shorebird: shorebird ?? FakeShorebird(isAvailable: false),
   );
@@ -359,6 +367,16 @@ void main() {
     expect(shorebird.updates, 1);
     expect(calls.last.method, 'restart');
     expect(calls.last.arguments, {'patch': 1});
+  });
+
+  test('with patches off, Shorebird is never touched and APKs still work', () async {
+    final u = make(shorebird: UntouchableShorebird(), patches: false);
+    await u.check();
+    expect(u.patchesSupported, isFalse);
+    expect(u.patch, isNull);
+    expect(u.release?.version, '1.1.0');
+    await u.install();
+    expect(calls.last.method, 'install');
   });
 
   test('a downloaded patch only needs the restart', () async {
