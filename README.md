@@ -36,12 +36,14 @@ back sees all of it.
 
 ### 1. Add the package
 
-It's not on pub.dev yet; add it from git or a path:
+It's not on pub.dev yet; add it from GitHub, pinned to a commit:
 
 ```yaml
 dependencies:
   self_updater:
-    path: ../self_updater
+    git:
+      url: https://github.com/amaan-0331/self_updater.git
+      ref: <commit>
 ```
 
 ### 2. Android manifest
